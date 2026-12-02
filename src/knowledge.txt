@@ -1,0 +1,88 @@
+# Organization Knowledge Base
+
+## Runtime & Deployment
+- RUNTIME: EKS (AWS) and AKS (Azure) 
+
+## Infrastructure
+
+### AWS Accounts
+- DEV: 741147167151
+- QA: 660733385576
+- PROD: 472613559203
+- RESOURCE: 054331651301
+- PLAYGROUND: 665490284194
+
+### Kubernetes Clusters (environments)
+- DEV: dev-eks, dev-qa-eks (most common), dev-devops-eks
+- STG: stg-eks
+- PROD: prd-devops-eks, prd-services-eks, prd-services-eu-eks
+- CUSTOMER-SPECIFIC: prd-{customer}-eks format (can be shared envs or DIs - Dedicated Instances). e.g, prd-ibm-eks, prd-fidelity-eks, etc...
+- All CUSTOMER-SPECIFIC (DIs) are PROD
+- NOTE: Also have AKS clusters in different formats
+
+#### Kubernetes Deployment
+- We only deploy K8S using ArgoCD GitOPS (no kubectl apply/modify)
+- In both ArgoCD instances we have application named `developer-apps` that points recursivly to our ArgoCD applications: DEV APPS: https://github.com/mend/infra/tree/main/k8s/dev, PROD APPS: https://github.com/mend/infra/tree/main/k8s/prd
+- Some applications apply plain K8S manifests and some use custom helm charts. 
+- HELM CHARTS REPO: https://github.com/mend/helm-charts (includes custom charts and values files)
+- Some Plain K8S Manifests repos are:
+  - `whitesource/k8s-essentials` (branches: dev, stg, prod) - for the SCA/Core/Platform team
+  - `whitesource/k8s-cloud-native` (branches: main) - for the CN/Cloud-Native team
+  - `WhiteSource-SAST/K8S-Admin` (branches: dev, stg, main) - for the SAST team
+  - `mend/k8s-repo-integration` (branches: main) - for the repo-integration team
+  - `whitesource/k8s-developer-platform` (branches: dev, staging, prod, prod-eu) - for the developer-platform team
+- So developer can just open pull requests and send them to us for review (for changing resources, replicas, etc) - they usually dont have permissions to push it themself, always ask to send the PR in the thread.
+- We have an alignment script/template as our source of truth for environment configuration
+  - ENVIRONMENT PROVISIONER: https://github.com/whitesource/devops/scripts/env-provisioner
+  - NOTE: This is a static template for creating/aligning environments - changes to it don't affect actual deployments. For actual deployment changes, modify the GitOps code (ArgoCD applications/manifests)
+  - IMPORTANT: When making changes to ALL environments, update the template to keep it current without diffs
+
+## Useful Links
+
+### Argo
+- DEV ARGOCD: https://argocd-dev.mend.io
+- PROD ARGOCD: https://argocd-prd.mend.io
+- DEV ARGO WORKFLOWS: https://argowfs-dev.mend.io
+
+### Repositories
+- INFRA REPO: https://github.com/mend/infra (includes Terraform code, ArgoCD resources, Monitoring resources)
+- Argo Workflows Manifests: https://github.com/whitesource/devops/tree/master/argo-workflows
+
+### Monitoring - DEV Environment
+- GRAFANA: https://grafana-dev.mend.io
+- THANOS: https://thanos-dev.mend.io
+- ALERTMANAGER: https://alertmanager-dev.mend.io
+- THANOS RULER: https://thanos-ruler-dev.mend.io
+
+### Monitoring - PROD Environment
+- GRAFANA: https://grafana-external.mend.io
+- THANOS: https://thanos.mend.io
+- ALERTMANAGER: https://alertmanager.mend.io
+- THANOS RULER: https://thanos-ruler.mend.io
+
+### Others
+- REPORT PORTAL: https://reportportal.mendinfra.com
+- KOMODOR: https://app.komodor.com
+
+## Workflows:
+- For readonly DB access developers should use our self hosted redash: https://redash-db-access.mend.io/
+- For getting K8S resources info - we provide Komodor, ArgoCD, or to configure kubectl (all R&D have read-only access)
+- For getting shell into pods, we provide Komodor and kubectl (ArgoCD doesnt have shell option)
+- For port forwarding into pods/services, we provide Komodor
+- We use HiBob as our source of truth of user group assignment (HR configure it), it automatically synced and assign users to their groups/teams in Azure EntraID, it will be automatically synced to our AWS, GitHub and other platforms (not all)
+- When a new user is created, the DevOps team need to invite him to one of our GitHub orgs (`whitesource`, `mend`, `Whitesource-SAST`), when he accept the invite and enable 2FA in his account, he will automatically be added to his team's group. (it can take up to 30 minutes to by synced)
+- Usually, users don't have alot of access (e.g, sshing into machine, GH repositories settings, admin pages, etc...)
+- All R&D users have AdministratorAccess to the PLAYGROUND AWS Account, so they can use it for testing, experimentation, learning, etc
+- We manage our K8S secrets using external secrets from AWS Secret Manager, only DevOps Engineers have access to PROD (and most of DEV) AWS secrets, so for modifying secrets, ESCALATE to oncall
+- We use OIDC for assuming AWS roles from GitHub actions, its managed in Terraform
+  - Role naming convention: github-actions-{org}-{repo}-role (e.g., github-actions-whitesource-app-role)
+  - OIDC configuration is in Terraform under `terraform/prd/iam/` for PROD roles, `terraform/stg/iam/` for STG and `terraform/dev/iam/` for DEV.
+  - They can be assumed from the GH Actions like this:
+    ```
+        - name: Configure AWS credentials
+            uses: aws-actions/configure-aws-credentials@v4
+            with:
+            role-to-assume: arn:aws:iam::{account_id}:role/github-actions-{org}-{repo}-role
+            aws-region: {region}
+    ```
+  - For adding roles/changing their permissions, developers can open a PR

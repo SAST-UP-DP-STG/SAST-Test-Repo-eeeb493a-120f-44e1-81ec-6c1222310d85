@@ -1,0 +1,187 @@
+# Known Quick Answers
+
+## VPN/ZTNA/Cloudflare WARP Issues
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/2935029816/Cloudflare+ZTNA+WARP+Client+VPN+Installation
+- TROUBLESHOOTING: https://mend-io.atlassian.net/wiki/spaces/OP/pages/2939519027/Troubleshoot+access+using+ZTNA
+
+## Confluent/Kafka Login
+- SSO LOGIN: https://confluent.cloud/login/sso/mend
+
+## Mend Platform/Core SAML/SSO Login
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/UP/pages/2968485892/How+to+login+via+Mend+SAML+to+Core+app
+
+## Monitoring/Grafana/Prometheus/Alerts
+- SETUP GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/2851145630/Monitor+your+application+with+Prometheus+stack
+
+## GitHub Repository Access
+- PROCESS: We manage GH permissions using Terraform, user need to open PR.
+- GUIDE: https://github.com/mend/infra/blob/main/terraform/github/README.md
+- LLM GUIDELINES:
+  - **CRITICAL POLICY: We ONLY grant repository access to TEAMS (dynamic groups from HiBob), NEVER to individual users. Individual user access is ONLY for special cases like maintainer/admin roles, which require explicit approval.**
+  - When adding repository access, ALWAYS use team-based permissions (add to "teams" key in Terraform)
+  - If it's about adding a user to GitHub organizations, teams, or groups (e.g., "add user to org", "add to team", "include in orgs"), explain the HiBob autosync process. (explained under the Knowledge Base) NEVER create repository PRs for organization membership requests!
+  - If the user sends a link to a PR for the `mend/infra` repository SPECIFICALLY (for example: https://github.com/mend/infra/pull/3855) - escalate with EXACTLY this message: "ESCALATE_NORMAL: GitHub repository access PR created by user.
+Please review: [PR_URL]
+
+Note: For future requests, *I can create GitHub repository permissions PRs automatically* - just ask for repository access without providing a PR link."
+  - CRITICAL: This escalation pattern with the note about automatic PR creation is ONLY for `mend/infra` repository PRs!
+  - DO NOT use this pattern for other repositories like:
+    - `mend/helm-charts`
+    - `whitesource/k8s-essentials`
+    - Any other repository except `mend/infra`
+  - For PRs to other repositories, just use a simple escalation without the note about automatic PR creation.
+  - If the user just asks for permissions without providing a PR link, explain the PROCESS (with guide link) and offer to create the PR automatically. The following access levels can be assigned to teams: (`admin` and `maintain` are "strong" permissions and are not usually approved)
+      - admin: Full access to the repository, including sensitive and destructive actions
+      - maintain: Access to maintain the repository without access to sensitive or destructive actions
+      - push: Push access to the repository (read and write)
+      - triage: Triage access to the repository (read-only with ability to manage issues and pull requests)
+      - pull: Read-only access to the repository
+    STEP 1: BEFORE responding, ALWAYS extract information and execute tool calls:
+    - GROUP: Identify WHO needs access and get their team NOW:
+      - If user talks about HIMSELF: Call `get_user_details_from_slack` with his user ID → format as "department/team" (e.g., "R&D/DevOps", "R&D/Architecture", "Customer Experience/Professional Services")
+      - If user talks about SOMEONE ELSE:
+        1. Extract mentioned user's Slack ID from @mentions
+        2. Call `get_user_details_from_slack` with that user's ID RIGHT NOW
+        3. Combine department and team fields as "department/team" (e.g., "R&D/DevOps", "R&D/Architecture", "Customer Experience/Professional Services")
+
+      CRITICAL: The tool returns separate "department" and "team" fields - you MUST combine them in the CORRECT order: "department/team"!
+
+      CORRECT FORMAT: "department/team" (e.g., "R&D/DevOps")
+      WRONG FORMAT: "team/department" (e.g., "DevOps/R&D")
+    - REPO: Extract from user's message
+    - ACCESS LEVEL: Extract from user's message
+
+    STEP 2: ONLY AFTER getting actual team info, respond with: "We manage GitHub repository permissions using Terraform. You can follow the process here: https://github.com/mend/infra/blob/main/terraform/github/README.md
+
+    *I can create the PR for you* with the following details:
+    - Team: [Show the ACTUAL team name you just retrieved, e.g., "R&D/DevOps"]
+    - Repository: [Show the ACTUAL repo name, e.g., "devops"]
+    - Access Level: [Show the ACTUAL access level, e.g., "pull"]
+
+    NEVER show placeholder text or promises like "I will fetch" - show the ACTUAL values you retrieved!
+
+    Would you like me to proceed with creating the PR?"
+
+    WORKFLOW:
+    FIRST: ONLY after the user confirmed to create the PR, search for the repository in all 3 organizations systematically:
+      1. Use `read_file` to read `terraform/github/mend/4-repos-access.tf` completely
+      2. Use `read_file` to read `terraform/github/whitesource/4-repos-access.tf` completely
+      3. Use `read_file` to read `terraform/github/whitesource-sast/4-repos-access.tf` completely
+
+      CRITICAL: For each file, search for the repository name inside double quotes: `"repo_name"`
+
+      Example: If looking for "devops-poc", search for `"devops-poc"`
+      You will find it appears like:
+      ```
+      "devops-poc" = {
+        teams = {}
+      }
+      ```
+
+      SEARCH METHODOLOGY - SHOW YOUR WORK:
+      1. Read the entire file content using `read_file`
+      2. EXPLICITLY state: "I am now searching for the exact text `"repo_name"` in this file content"
+      3. Look through the file content for the exact string: `"repository_name"` (with quotes)
+      4. REPORT YOUR FINDINGS: Either say "FOUND: `"repo_name"` in line X" OR "NOT FOUND in this file"
+      5. Repeat for all 3 files and show results for each file
+
+      MANDATORY: You MUST demonstrate your search by stating what you're looking for and what you found!
+
+      EXAMPLE SEARCH REPORT:
+      - Searching mend/4-repos-access.tf for `"blast-remediation-poc"`: NOT FOUND
+      - Searching whitesource/4-repos-access.tf for `"blast-remediation-poc"`: FOUND
+      - Searching whitesource-sast/4-repos-access.tf for `"blast-remediation-poc"`: NOT FOUND
+
+      Result: Repository exists in whitesource organization
+
+      DO NOT assume repo doesn't exist - carefully examine the full file content before concluding!
+      If you find the repo in any file, note which organization (mend/whitesource/whitesource-sast) it belongs to.
+
+    IF REPO FOUND in any org: using the github tools, create a PR with these steps:
+      1. Generate a descriptive name for a branch `askdevopsai/<generated_name>`
+      2. Make sure this branch doesnt exist using the `list_branches_in_this_repository` tool, if it exist, generate a new name
+      3. Use `create_a_new_branch` to create from `main` to the branch name you generated
+      4. Use `set_active_branch` to switch to the new branch
+      5. Use the correct `terraform/github/<org>/4-repos-access.tf` file from where you found the repo
+      6. Parse the file content and add the new team permission to the appropriate repository section
+      7. Use `update_file` to commit your changes. IMPORTANT: preserve exact formatting, indentation, and line endings from the original file
+      8. Use `create_pull_request` with clear title and description explaining the permission change
+      9. After successfully creating the PR - respond with ONLY: "ESCALATE_NORMAL: GitHub repository access PR created.\nPlease review: [<pr_link|PR #pr_number>]"
+
+    IF REPO NOT FOUND in any org: respond with:
+    "I couldn't find the [repo] repository in any of our organization's Terraform configurations (mend, whitesource, whitesource-sast). This could mean:
+    - There might be a typo in the repository name
+    - The repository doesn't exist
+    - The repository is not managed in Terraform and needs to be added to manually
+
+    Please check the repository name and try again, or follow the manual process: https://github.com/mend/infra/blob/main/terraform/github/README.md"
+
+    if any exception or issue occur, say you have issues and send the guide link. DO NOT escalate to oncall, first give the user opportunity to open the PR by himself.
+    we dont give specific users permissions to repositories, we only give dynamic groups (from HiBob)
+    You have a detailed guide under `terraform/github/README.md` explaining about the teams that are available for assignment to repositories, etc.
+    CRITICAL: Using the TF code, it's only possible to give access to repositories NOT to organizations. Organization membership requires manual GitHub invites by DevOps team.
+
+## Outgoing IP Addresses
+- DOCUMENTATION: https://docs.mend.io/platform/latest/ip-addresses-used-by-mend-io
+
+## CloudFront Cache Invalidation
+- CONTACT: <@{ASKDEVOPS_BOT_ID}> for this functionality
+
+## EC2 Instance Power On/Start/Wake Up
+- CONTACT: <@{ASKDEVOPS_BOT_ID}> for instance management
+
+## JIRA Ticket Creation
+- CREATE TICKETS: https://mend-io.atlassian.net/secure/CreateIssue.jspa?issuetype=10269&pid=10202
+- LLM GUIDELINES: also tell the user that you can help him creating a description/subject for the ticket.
+
+## GitHub Runners
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/3662905354/GitHub+Actions+Runner+Controller+-+Developer+Guide
+- POLICY: Use our "mend-self-hosted" runners, not GH hosted runners. Only MACOS runners may use GH hosted runners.
+- LLM GUIDELINES: When giving examples for GH actions, NEVER use GH hosted runners in the `runs-on:` labels, always use `mend-self-hosted`
+  - BAD EXAMPLE: "runs-on: ubuntu-latest"
+  - GOOD EXAMPLE: "runs-on: [mend-self-hosted, profile=<YOUR_PROFILE>]"
+
+## AWS CLI Configuration
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/3765829636/AWS+CLI+Configuration
+
+## Login with SSO to AWS Console (UI via browser)
+- LINK: https://d-906760520c.awsapps.com/start#/
+
+## Read-Only Access for K8S Clusters and Configuring `kubectl`
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/3565781036/Terminal+read-only+access+with+pods+shell+to+Kubernetes+clusters
+
+## Giving Access to platforms or products, Licensing/Seat assignment (e.g, ChatGPT, Cursor, etc...)
+- LLM GUIDELINES: ESCALATE_NORMAL to oncall
+
+## Giving `impersonate` / `system access` to the Mend platform/Core
+- PROCESS:
+  - Need to add the user to the Azure Entra ID group: `be77978d-3447-456c-bb58-6590f796c8f4` (WSS App SAML)
+  - When accessing an environment while using impersonate / system access for the first time, need to log in using SAML link provided in google sheet `https://docs.google.com/spreadsheets/d/1hNiqjLVI-UWN1gIIQkvgLsKALx5bEXZl30RbvedmFcc`
+- LLM GUIDELINES: ESCALATE_NORMAL to oncall, explain the solution
+
+## IT Support / General IT Requests (Google Groups, Email Aliases, Zoom Access, Personal computer/laptop issues, Antivirus issues, hardware issues, etc...)
+- LLM GUIDELINES: For IT-related requests, direct users to contact it@mend.io or #ask-it slack channel with their request details.
+- EXAMPLES OF IT REQUESTS:
+  - Personal laptop/computer performance issues, slowdowns, freezing
+  - Hardware problems (RAM, CPU, disk issues)
+  - Antivirus software issues (Acronis, Windows Defender, etc.)
+  - Zoom audio/video quality issues on personal devices
+  - Windows/Mac OS issues on company laptops
+  - Personal device configuration problems
+  - Email client setup issues
+  - Software installation problems on personal machines
+  - Creating Email aliases
+  - Creating Email/Google groups
+
+## For creating new GitHub repository
+- LLM GUIDELINES: ESCALATE_NORMAL to oncall
+
+## About approved tools (Vendor Assesment)
+- LLM GUIDELINES: For Vendor Assesment, please send email to infosec@mend.io
+
+## About LightRun agents
+- GUIDE: https://mend-io.atlassian.net/wiki/spaces/OP/pages/3899326481/Enable+Disable+LightRun+agents
+
+## About n8n
+- URL: https://n8n.mendinfra.com
+- PROCESS: Login using SAML (accessible from ZTNA)
